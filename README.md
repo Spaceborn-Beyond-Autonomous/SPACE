@@ -44,7 +44,7 @@ Engineering work is spread across code editors, AI assistants, compilers, simula
 <div align="center">
   <img src="ansa-brand-sheet.jpg" alt="ANSA official mascot and expressions" width="640">
   <br>
-  <strong>ANSA: Autonomous Native Systems Assistant</strong>
+  <strong>ANSA: Autonomous Native Systems Architecture</strong>
 </div>
 
 <br>
