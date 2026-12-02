@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="ansa-brand-sheet.webp" alt="ANSA — Spaceborn mascot" width="620">
-
 # SPACE
 
 ### THE UNIFIED ENGINEERING WORKSPACE
@@ -42,7 +40,6 @@ Engineering work is spread across code editors, AI assistants, compilers, simula
 ##  Meet ANSA
 
 <div align="center">
-  <img src="ansa-brand-sheet.webp" alt="ANSA official mascot and expressions" width="680">
   <br>
   <strong>ANSA — Autonomous Native Systems Assistant</strong>
 </div>
