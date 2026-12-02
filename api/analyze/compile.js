@@ -1,4 +1,9 @@
-import { getJsonBody, runHostCompile, sendJson } from "../../server/core.js";
+import {
+  getJsonBody,
+  isAuthorizedRequest,
+  runHostCompile,
+  sendJson,
+} from "../../server/core.js";
 
 export default async function handler(req, res) {
   if (req.method === "OPTIONS") {
@@ -6,6 +11,9 @@ export default async function handler(req, res) {
   }
   if (req.method !== "POST") {
     return sendJson(res, 405, { error: "Method not allowed" });
+  }
+  if (!isAuthorizedRequest(req)) {
+    return sendJson(res, 401, { error: "Unauthorized" });
   }
 
   try {
