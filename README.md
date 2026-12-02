@@ -20,7 +20,7 @@
 
 ---
 
-## 🌌 Overview
+## Overview
 
 **SPACE is Spaceborn's AI-native engineering workspace.** It is being built to connect AI systems, software development, systems engineering and hardware workflows in one environment.
 
@@ -39,7 +39,7 @@ Engineering work is spread across code editors, AI assistants, compilers, simula
 | Interoperability | Portable project context across AI environments |
 | Extensions | Connections to external tools, providers and workflows |
 
-## 🤖 Meet ANSA
+## Meet ANSA
 
 <div align="center">
   <img src="public/ansa-brand-sheet.jpg" alt="ANSA official mascot and expressions" width="680">
@@ -183,7 +183,7 @@ The current RTL review checks selected structural properties, including module b
 
 ---
 
-## 🧠 Architecture
+## Architecture
 
 SPACE is organised around a frontend workbench, ANSA intelligence modules and backend integrations.
 
@@ -252,7 +252,7 @@ flowchart TB
 | `server/core.js` | Provider integration, compiler execution and server utilities |
 | `server/index.js` | Local HTTP API and frontend serving |
 
-## 🔀 ANSA model-routing flow
+## ANSA model-routing flow
 
 ```mermaid
 flowchart TD
@@ -268,7 +268,7 @@ flowchart TD
 
 Routing policies are intended to support frontier-cloud, air-gapped/on-premises and long-context deployments. Actual model availability depends on configured providers and infrastructure.
 
-## 🛠️ Engineering task lifecycle
+## Engineering task lifecycle
 
 ```mermaid
 flowchart TD
@@ -286,7 +286,7 @@ flowchart TD
 
 The current implementation provides parts of this lifecycle. Fully autonomous multi-stage execution remains a development objective.
 
-## 🔬 Silicon and RTL direction
+## Silicon and RTL direction
 
 The long-term digital-design workflow is intended to connect the following stages:
 
@@ -308,7 +308,7 @@ Potential tool integrations include Icarus Verilog, Verilator, Yosys, OpenLane, 
 
 ---
 
-## 🚀 Quick start
+## Quick start
 
 ### Requirements
 
@@ -348,7 +348,7 @@ Run scripts supported by the checked-out repository's `package.json`.
 
 The repository may include `launch-spaceborn.bat`. Run it from the extracted project directory after installing dependencies. Do not run it from inside the ZIP preview.
 
-## 🔐 Environment configuration
+## Environment configuration
 
 Create a local `.env` file from `.env.example` if the repository provides one. Configure only the providers you intend to use.
 
@@ -411,7 +411,7 @@ Authorization: Bearer YOUR_ACCESS_TOKEN
 
 Confirm the exact request schema and authentication requirements against the current backend before integrating external clients.
 
-## ☁️ Deployment
+## Deployment
 
 A Vercel configuration is included in the project.
 
@@ -423,7 +423,7 @@ Configure provider credentials and access-control variables in deployment settin
 
 Serverless hosting is not equivalent to a persistent local engineering workstation. Compiler availability, execution limits and filesystem persistence differ by environment.
 
-## 🔒 Security and engineering integrity
+## Security and engineering integrity
 
 - Keep provider credentials on the server.
 - Protect API routes before public deployment.
@@ -440,7 +440,7 @@ Serverless hosting is not equivalent to a persistent local engineering workstati
 
 ---
 
-## 🗺️ Roadmap
+## Roadmap
 
 The roadmap describes intended development, not a claim that every capability is already implemented.
 
@@ -494,7 +494,7 @@ Before submitting a contribution:
 4. Keep implementation claims measurable.
 5. Distinguish static checks from actual execution.
 
-## 📜 License
+## License
 
 Add the project's chosen `LICENSE` file before redistribution. Until a licence is present, no open-source licence should be assumed.
 
@@ -502,7 +502,7 @@ Add the project's chosen `LICENSE` file before redistribution. Until a licence i
 
 <div align="center">
 
-## 🛰️ SPACE · SPACEBORN
+## SPACE · SPACEBORN
 
 **One workspace. Multiple intelligences. Real engineering.**
 
