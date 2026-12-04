@@ -352,12 +352,13 @@ async function executeViaRemoteWorker(workerUrl, payload, jobId, timeoutMs, meta
   };
   activeJobs.set(jobId, state);
 
+  const clampedRemoteTimeoutMs = Math.max(1000, Math.min(Math.trunc(Number(timeoutMs) || 10000), 120000));
   const timer = setTimeout(() => {
     if (!state.cancelled && !cancelledJobs.has(jobId)) {
       timedOutJobs.add(jobId);
     }
     controller.abort();
-  }, timeoutMs + 2000);
+  }, clampedRemoteTimeoutMs + 2000);
   try {
     const resp = await fetch(`${endpoint}/execute`, {
       method: "POST",
@@ -384,9 +385,34 @@ async function executeViaRemoteWorker(workerUrl, payload, jobId, timeoutMs, meta
   }
 }
 
+const SUBPROCESS_EXECUTABLE_ALLOWLIST = Object.freeze({
+  gcc: "gcc",
+  "g++": "g++",
+  clang: "clang",
+  "clang++": "clang++",
+  rustc: "rustc",
+  cargo: "cargo",
+  iverilog: "iverilog",
+  verilator: "verilator",
+  yosys: "yosys",
+  python3: "python3",
+  "kicad-cli": "kicad-cli",
+  ngspice: "ngspice",
+  openlane: "openlane",
+  openroad: "openroad",
+  klayout: "klayout",
+  ros2: "ros2",
+  gz: "gz",
+});
+
 async function executeInSubprocess({ jobId, tool, args, jobDir, timeoutMs, useDockerCli, projectId, createdBy }) {
   const started = Date.now();
-  const cmd = useDockerCli ? "docker" : tool;
+  const safeTool = SUBPROCESS_EXECUTABLE_ALLOWLIST[String(tool || "").trim()];
+  if (!safeTool) {
+    throw new Error(`Disallowed worker tool: ${String(tool || "")}`);
+  }
+  const safeArgs = Array.isArray(args) ? args.map((a) => String(a)) : [];
+  const cmd = useDockerCli ? "docker" : safeTool;
   const cmdArgs = useDockerCli
     ? [
         "run",
@@ -399,10 +425,12 @@ async function executeInSubprocess({ jobId, tool, args, jobDir, timeoutMs, useDo
         "-w",
         "/workspace",
         process.env.SPACE_DOCKER_WORKER_IMAGE || "space-worker:latest",
-        tool,
-        ...args,
+        safeTool,
+        ...safeArgs,
       ]
-    : args;
+    : safeArgs;
+
+  const clampedSubprocessTimeoutMs = Math.max(500, Math.min(Math.trunc(Number(timeoutMs) || 10000), 120000));
 
   return new Promise((resolve) => {
     const child = spawn(cmd, cmdArgs, {
@@ -449,7 +477,7 @@ async function executeInSubprocess({ jobId, tool, args, jobDir, timeoutMs, useDo
       } catch {
         // ignore
       }
-    }, timeoutMs);
+    }, clampedSubprocessTimeoutMs);
 
     child.on("error", (err) => {
       clearTimeout(timer);

@@ -109,7 +109,12 @@ function extractXmlElements(xml, tagName) {
 }
 
 export function validateUrdfXml(urdfText) {
-  const xml = String(urdfText || "").replace(/<!--[\s\S]*?-->/g, "");
+  let xml = String(urdfText || "");
+  let prevXml;
+  do {
+    prevXml = xml;
+    xml = xml.replace(/<!--[\s\S]*?-->/g, "");
+  } while (xml !== prevXml);
   const issues = [];
 
   const robotMatch = xml.match(/<robot(\s[^>]*)?>/i);

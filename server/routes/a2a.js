@@ -18,10 +18,15 @@ function resolveBaseUrlFromReq(req) {
 
 async function fetchRemoteAgentCard(cardUrl) {
   const validated = await resolveAndValidateExternalUrl(cardUrl);
+  const parsed = new URL(validated);
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new Error("Unsupported protocol for remote agent card");
+  }
+  const safeHref = `${parsed.origin}${parsed.pathname}${parsed.search}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10_000);
   try {
-    const resp = await fetch(validated, {
+    const resp = await fetch(safeHref, {
       method: "GET",
       headers: { Accept: "application/json" },
       redirect: "error",

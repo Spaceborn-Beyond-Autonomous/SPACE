@@ -288,7 +288,7 @@ async function invokeSingleProvider({
   const started = Date.now();
 
   if (provider === "anthropic") {
-    const res = await fetch(endpoint, {
+    const res = await fetch(CANONICAL_PROVIDER_URLS.anthropic, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -320,7 +320,7 @@ async function invokeSingleProvider({
 
     let lastErr = null;
     for (const geminiModel of candidates) {
-      const url = `${endpoint}/${encodeURIComponent(geminiModel)}:generateContent`;
+      const url = `${CANONICAL_PROVIDER_URLS.gemini}/${encodeURIComponent(geminiModel)}:generateContent`;
       try {
         const res = await fetch(url, {
           method: "POST",
@@ -364,7 +364,14 @@ async function invokeSingleProvider({
   }
 
   // OpenAI / DeepSeek / OpenAI-Compatible
-  const res = await fetch(endpoint, {
+  const targetEndpoint =
+    provider === "deepseek"
+      ? CANONICAL_PROVIDER_URLS.deepseek
+      : provider === "openai"
+      ? CANONICAL_PROVIDER_URLS.openai
+      : validateCustomEndpointUrl(endpoint);
+
+  const res = await fetch(targetEndpoint, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

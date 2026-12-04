@@ -92,6 +92,17 @@ export function applyCorsHeaders(req, res) {
   return headers;
 }
 
+function sanitizeCorsPayload(status, data) {
+  if (!data || typeof data !== "object") return data;
+  if (status >= 500 && typeof data.error === "string") {
+    return {
+      ...data,
+      error: data.error.split(/\r?\n\s+at\s+/)[0].slice(0, 300),
+    };
+  }
+  return data;
+}
+
 export function sendJsonCors(res, status, data, req) {
   const cors = applyCorsHeaders(req, res);
   const headers = {
@@ -102,7 +113,7 @@ export function sendJsonCors(res, status, data, req) {
     headers.Connection = "close";
   }
   res.writeHead(status, headers);
-  res.end(status === 204 ? undefined : JSON.stringify(data));
+  res.end(status === 204 ? undefined : JSON.stringify(sanitizeCorsPayload(status, data)));
 }
 
 export function getJsonBody(req, maxBytes = 4_000_000) {

@@ -34,12 +34,17 @@ function parseXmlMinimal(xmlText: string): {
   roots: XmlElement[];
   errors: string[];
 } {
-  // Strip comments and processing instructions / doctype declarations
-  const cleaned = xmlText
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<\?[\s\S]*?\?>/g, "")
-    .replace(/<!DOCTYPE[\s\S]*?>/gi, "")
-    .replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "");
+  // Strip comments and processing instructions / doctype declarations until fixed point
+  let cleaned = xmlText;
+  let prevCleaned: string;
+  do {
+    prevCleaned = cleaned;
+    cleaned = cleaned
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/<\?[\s\S]*?\?>/g, "")
+      .replace(/<!DOCTYPE[\s\S]*?>/gi, "")
+      .replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, "");
+  } while (cleaned !== prevCleaned);
 
   const roots: XmlElement[] = [];
   const stack: XmlElement[] = [];

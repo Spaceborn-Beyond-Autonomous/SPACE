@@ -215,13 +215,44 @@ function readJsonBody(req, maxBytes = 4_000_000) {
   });
 }
 
+const WORKER_TOOL_ALLOWLIST = Object.freeze({
+  gcc: "gcc",
+  "g++": "g++",
+  clang: "clang",
+  "clang++": "clang++",
+  rustc: "rustc",
+  cargo: "cargo",
+  iverilog: "iverilog",
+  verilator: "verilator",
+  yosys: "yosys",
+  python3: "python3",
+  "kicad-cli": "kicad-cli",
+  ngspice: "ngspice",
+  openlane: "openlane",
+  openroad: "openroad",
+  klayout: "klayout",
+  ros2: "ros2",
+  gz: "gz",
+});
+
+function sanitizeResponsePayload(status, data) {
+  if (!data || typeof data !== "object") return data;
+  if (status >= 500 && typeof data.error === "string") {
+    return {
+      ...data,
+      error: data.error.split(/\r?\n\s+at\s+/)[0].slice(0, 300),
+    };
+  }
+  return data;
+}
+
 function sendJson(res, status, data) {
   const headers = { "Content-Type": "application/json" };
   if (status === 413) {
     headers.Connection = "close";
   }
   res.writeHead(status, headers);
-  res.end(JSON.stringify(data));
+  res.end(JSON.stringify(sanitizeResponsePayload(status, data)));
 }
 
 const activeJobs = new Map();
@@ -288,15 +319,19 @@ export async function handleWorkerRequest(req, res) {
     if (activeJobs.has(jobId)) {
       return sendJson(res, 409, { error: `Job already active: ${jobId}`, jobId });
     }
-    const tool = String(body.tool || "").trim();
+    const rawTool = String(body.tool || "").trim();
     const maxTimeout = Math.max(1000, Math.min(Number(process.env.MAX_JOB_TIMEOUT_MS || 60000), 120000));
-    const timeoutMs = Math.max(500, Math.min(Number(body.timeoutMs) || maxTimeout, maxTimeout));
+    const clampedTimeoutMs = Math.max(500, Math.min(Math.trunc(Number(body.timeoutMs) || maxTimeout), maxTimeout));
 
     let safeArgs;
     try {
-      safeArgs = validateWorkerArgs(tool, body.args || []);
+      safeArgs = validateWorkerArgs(rawTool, body.args || []);
     } catch (err) {
-      return sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) });
+      return sendJson(res, 400, { error: err instanceof Error ? err.message : "Invalid worker arguments" });
+    }
+    const safeTool = WORKER_TOOL_ALLOWLIST[rawTool];
+    if (!safeTool) {
+      return sendJson(res, 400, { error: "Disallowed worker tool" });
     }
 
     const uniqueRunId = `${jobId}-${crypto.randomUUID().slice(0, 8)}`;
@@ -320,8 +355,9 @@ export async function handleWorkerRequest(req, res) {
       }
 
       const started = Date.now();
+      const safeArgList = safeArgs.map((a) => String(a));
       const result = await new Promise((resolve) => {
-        const child = spawn(tool, safeArgs, {
+        const child = spawn(safeTool, safeArgList, {
           cwd: jobDir,
           env: sanitizeWorkerEnv(jobDir),
           shell: false,
@@ -356,7 +392,7 @@ export async function handleWorkerRequest(req, res) {
           } catch {
             // ignore
           }
-        }, timeoutMs);
+        }, clampedTimeoutMs);
 
         child.on("error", (err) => {
           state.exited = true;
@@ -364,7 +400,7 @@ export async function handleWorkerRequest(req, res) {
           activeJobs.delete(jobId);
           resolve({
             jobId,
-            tool,
+            tool: safeTool,
             executed: false,
             status: err && err.code === "ENOENT" ? "requires_tool" : "failed",
             exitCode: 127,
@@ -387,12 +423,12 @@ export async function handleWorkerRequest(req, res) {
             : "failed";
           resolve({
             jobId,
-            tool,
+            tool: safeTool,
             executed: true,
             status,
             exitCode: typeof code === "number" ? code : 1,
             stdout,
-            stderr: state.timedOut ? `${stderr}\n[worker] Job exceeded timeout (${timeoutMs}ms)`.trim() : stderr,
+            stderr: state.timedOut ? `${stderr}\n[worker] Job exceeded timeout (${clampedTimeoutMs}ms)`.trim() : stderr,
             durationMs: Date.now() - started,
             stagedFiles,
           });
