@@ -1,0 +1,56 @@
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    gcc \
+    g++ \
+    clang \
+    rustc \
+    cargo \
+    iverilog \
+    verilator \
+    yosys \
+    git \
+    python3 \
+    ca-certificates \
+    curl \
+    nodejs \
+    npm \
+    && rm -rf /var/lib/apt/lists/*
+
+# Hook directories for optional external EDA, PCB, and Robotics toolchains:
+#   /opt/space-tools/openlane  (OpenLane RTL-to-GDSII flow)
+#   /opt/space-tools/openroad  (OpenROAD physical design & STA)
+#   /opt/space-tools/klayout   (KLayout DRC/LVS/GDSII viewer)
+#   /opt/space-tools/kicad     (kicad-cli ERC/DRC/BOM/Gerber)
+#   /opt/space-tools/ros2      (ROS 2 Humble/Jazzy workspace)
+#   /opt/space-tools/gz        (Gazebo Sim headless physics)
+RUN mkdir -p /app /workspace \
+    /opt/space-tools/bin \
+    /opt/space-tools/openlane \
+    /opt/space-tools/openroad \
+    /opt/space-tools/klayout \
+    /opt/space-tools/kicad \
+    /opt/space-tools/ros2 \
+    /opt/space-tools/gz
+
+RUN groupadd -g 10001 spaceworker \
+    && useradd -u 10001 -g 10001 -m -s /bin/bash spaceworker
+
+COPY docker/worker-server.mjs /app/worker-server.mjs
+COPY docker/worker-entrypoint.sh /app/worker-entrypoint.sh
+
+RUN chmod +x /app/worker-entrypoint.sh \
+    && chown -R spaceworker:spaceworker /app /workspace /opt/space-tools
+
+ENV WORKER_PORT=4320
+ENV MAX_JOB_TIMEOUT_MS=60000
+ENV MAX_MEMORY_MB=512
+
+USER spaceworker
+
+EXPOSE 4320
+
+ENTRYPOINT ["/app/worker-entrypoint.sh"]

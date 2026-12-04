@@ -74,7 +74,7 @@ export const VibeBridgeModal: React.FC<VibeBridgeModalProps> = ({
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <div>
-            <div style={{ fontSize: "15px", fontWeight: 600 }}>Cross-AI Vibe Bridge</div>
+            <div style={{ fontSize: "15px", fontWeight: 600 }}>Vibe Bridge</div>
             <div style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "2px" }}>
               Sync code, tone, and invariants across ChatGPT, Claude, Gemini, DeepSeek &amp; Antigravity.
             </div>
@@ -140,7 +140,7 @@ export const VibeBridgeModal: React.FC<VibeBridgeModalProps> = ({
           type="text"
           value={goal}
           onChange={(e) => setGoal(e.target.value)}
-          placeholder="What should the next AI continue doing?"
+          placeholder="What should the next assistant continue doing?"
           style={{
             padding: "8px 12px",
             borderRadius: "8px",

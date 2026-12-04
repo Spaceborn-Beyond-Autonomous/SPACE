@@ -20,5 +20,11 @@ export default function handler(req, res) {
       deepseek: Boolean(process.env.DEEPSEEK_API_KEY),
       onPremVllm: Boolean(process.env.SPACEBORN_VLLM_URL && process.env.SPACEBORN_VLLM_KEY),
     },
+    fullStack: {
+      supabaseConfigured: Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY),
+      renderBackendConfigured: Boolean(process.env.RENDER_BACKEND_URL),
+      workerConfigured: Boolean(process.env.WORKER_URL),
+      a2aAgentCard: "/.well-known/agent.json",
+    },
   });
 }

@@ -84,7 +84,7 @@ export const ExtensionsModal: React.FC<ExtensionsModalProps> = ({
                 SPACE Extensions &amp; ANSA Identity
               </div>
               <div style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-                Software, Full-Stack, Silicon RTL-to-GDSII &amp; Cross-AI tools in one place.
+                Software, Full-Stack, Silicon RTL-to-GDSII &amp; Cross-model tools in one place.
               </div>
             </div>
           </div>

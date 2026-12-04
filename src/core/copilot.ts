@@ -3,6 +3,7 @@ import { fetchMultiAiComparison } from "./multiAi";
 import { runRtlStaticReview } from "./rtlPipeline";
 import { compactPromptContext } from "./tokenCompactor";
 import type {
+  AgentTraceStep,
   ChatTurn,
   LlmConnectionSettings,
   ModelRouteSpec,
@@ -29,6 +30,8 @@ export async function runLanguageRoutedCopilot(params: {
   route: ModelRouteSpec;
   standards: StandardsConfig;
   llmSettings: LlmConnectionSettings;
+  workspaceFiles?: Array<{ name: string; path: string; language: string }>;
+  onProgress?: (steps: AgentTraceStep[]) => void;
 }): Promise<ChatTurn> {
   const {
     prompt,
@@ -40,13 +43,49 @@ export async function runLanguageRoutedCopilot(params: {
     route,
     standards,
     llmSettings,
+    workspaceFiles = [],
+    onProgress,
   } = params;
+
+  const startedAt = Date.now();
+  const traceSteps: AgentTraceStep[] = [];
+  const pushStep = (step: AgentTraceStep) => {
+    const idx = traceSteps.findIndex((s) => s.id === step.id);
+    if (idx >= 0) traceSteps[idx] = step;
+    else traceSteps.push(step);
+    onProgress?.([...traceSteps]);
+  };
 
   const tokenStats = standards.tokenCompactor
     ? compactPromptContext(code, prompt, language)
     : undefined;
 
   const activeStats = tokenStats ?? compactPromptContext(code, prompt, language);
+
+  pushStep({
+    id: "compact",
+    label: "Prepared & compacted context",
+    detail: `~${activeStats.rawEstTokens} → ~${activeStats.compactedEstTokens} est. tok (-${activeStats.savedPercent}%)`,
+    status: "done",
+  });
+
+  const preScan = analyzeSystemsCode(code, language, standards);
+  pushStep({
+    id: "analyze",
+    label: `Scanned ${filename}`,
+    detail: `${preScan.errorCount} errors, ${preScan.warningCount} warnings (${language.toUpperCase()})`,
+    status: preScan.errorCount > 0 ? "warn" : "done",
+  });
+
+  pushStep({
+    id: "route",
+    label: `Routed ${language.toUpperCase()} track`,
+    detail:
+      llmSettings.mode === "live-api"
+        ? `Target: ${llmSettings.provider} (${llmSettings.overrideModel || "default"})`
+        : `Offline route: ${route.primaryModel}`,
+    status: "done",
+  });
 
   const comparisonsPromise = compareMultiAi
     ? fetchMultiAiComparison({
@@ -61,7 +100,14 @@ export async function runLanguageRoutedCopilot(params: {
     : Promise.resolve(undefined);
 
   if (llmSettings.mode === "live-api") {
+    pushStep({
+      id: "llm",
+      label: `Calling ${llmSettings.provider} API…`,
+      detail: `Sending compacted prompt for ${filename}`,
+      status: "running",
+    });
     try {
+      const llmStart = Date.now();
       const [response, comparisons] = await Promise.all([
         fetch("/api/llm/complete", {
           method: "POST",
@@ -85,6 +131,25 @@ export async function runLanguageRoutedCopilot(params: {
           ? analyzeSystemsCode(proposedCode, data.proposedLanguage || language, standards)
           : undefined;
 
+        pushStep({
+          id: "llm",
+          label: `Received ${data.provider || llmSettings.provider} response`,
+          detail: `${data.latencyMs ?? Date.now() - llmStart}ms${
+            data.usageTokens ? ` · ${data.usageTokens} tokens` : ""
+          }`,
+          status: "done",
+          durationMs: data.latencyMs ?? Date.now() - llmStart,
+        });
+
+        if (proposedCode && verifiedDiag) {
+          pushStep({
+            id: "verify",
+            label: "Verified proposed code patch",
+            detail: `${verifiedDiag.errorCount} errors, ${verifiedDiag.warningCount} warnings`,
+            status: verifiedDiag.errorCount > 0 ? "warn" : "done",
+          });
+        }
+
         return {
           id: `turn-${Date.now()}`,
           role: "assistant",
@@ -101,16 +166,38 @@ export async function runLanguageRoutedCopilot(params: {
             : undefined,
           tokenStats,
           comparisons,
+          traceSteps: [...traceSteps],
+          durationMs: Date.now() - startedAt,
         };
       }
-    } catch {
-      // Fall back transparently to local static copilot
+
+      const errText = await response.text().catch(() => `HTTP ${response.status}`);
+      pushStep({
+        id: "llm",
+        label: `Live ${llmSettings.provider} call failed (${response.status})`,
+        detail: errText.slice(0, 140),
+        status: "warn",
+      });
+    } catch (err) {
+      pushStep({
+        id: "llm",
+        label: `Live ${llmSettings.provider} unreachable`,
+        detail: err instanceof Error ? err.message : String(err),
+        status: "warn",
+      });
     }
   }
 
   const comparisons = await comparisonsPromise;
 
-  return runBuiltInAnshaCopilot(
+  pushStep({
+    id: "offline",
+    label: "Ran ANSA local engineering engine",
+    detail: `Generated response for ${filename}`,
+    status: "done",
+  });
+
+  const offlineTurn = runBuiltInAnshaCopilot(
     prompt,
     code,
     filename,
@@ -119,8 +206,15 @@ export async function runLanguageRoutedCopilot(params: {
     route,
     standards,
     tokenStats,
-    comparisons
+    comparisons,
+    workspaceFiles
   );
+
+  return {
+    ...offlineTurn,
+    traceSteps: [...traceSteps],
+    durationMs: Date.now() - startedAt,
+  };
 }
 
 function runBuiltInAnshaCopilot(
@@ -132,10 +226,80 @@ function runBuiltInAnshaCopilot(
   route: ModelRouteSpec,
   standards: StandardsConfig,
   tokenStats: ChatTurn["tokenStats"],
-  comparisons: ChatTurn["comparisons"]
+  comparisons: ChatTurn["comparisons"],
+  workspaceFiles: Array<{ name: string; path: string; language: string }> = []
 ): ChatTurn {
-  const lower = prompt.toLowerCase();
+  const trimmed = prompt.trim();
+  const lower = trimmed.toLowerCase();
   const initialAnalysis = analyzeSystemsCode(code, language, standards);
+
+  // Conversational greeting (offline mode)
+  if (/^(hi|hello|hey|yo|sup|howdy|good\s*(morning|afternoon|evening))\b[!.,\s]*$/i.test(trimmed)) {
+    return {
+      id: `turn-${Date.now()}`,
+      role: "assistant",
+      timestamp: nowStamp(),
+      routedModel: "ANSA Local Assistant",
+      language,
+      tokenStats,
+      comparisons,
+      content: [
+        `Hi! I'm **ANSA**, currently inspecting \`${filename}\` (**${language.toUpperCase()}**).`,
+        workspaceFiles.length > 0
+          ? `Your workspace has **${workspaceFiles.length} file${workspaceFiles.length === 1 ? "" : "s"}** open.`
+          : "",
+        `You can ask me to **"Fix safety issues"**, **"List files"**, **"Give code"**, or connect an API key in **Extensions** for full conversational AI.`,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    };
+  }
+
+  // Workspace file count / listing queries
+  if (
+    /(how many|count|list|show|what)\s+.*\bfiles?\b/i.test(lower) ||
+    lower.includes("files are there")
+  ) {
+    const fileList =
+      workspaceFiles.length > 0
+        ? workspaceFiles.map((f, i) => `${i + 1}. \`${f.path}\` (${f.language})`).join("\n")
+        : `1. \`${filename}\` (${language})`;
+    return {
+      id: `turn-${Date.now()}`,
+      role: "assistant",
+      timestamp: nowStamp(),
+      routedModel: "ANSA Workspace Inspector",
+      language,
+      tokenStats,
+      comparisons,
+      content: `There ${workspaceFiles.length === 1 ? "is" : "are"} **${workspaceFiles.length || 1} file${workspaceFiles.length === 1 ? "" : "s"}** in the current workspace:\n${fileList}`,
+    };
+  }
+
+  // Direct "give code" / code output request
+  if (/\b(give|show|print|write|generate)\b.*\bcode\b/i.test(lower)) {
+    const repaired = applyDeterministicSafetyRepairs(code, language);
+    const hasFixes = repaired !== code;
+    const outputCode = hasFixes ? repaired : code;
+    return {
+      id: `turn-${Date.now()}`,
+      role: "assistant",
+      timestamp: nowStamp(),
+      routedModel: hasFixes ? "ANSA Offline Copilot" : "ANSA Local Assistant",
+      language,
+      proposedLanguage: hasFixes ? language : undefined,
+      proposedFilename: hasFixes ? filename : undefined,
+      proposedCode: hasFixes ? repaired : undefined,
+      tokenStats,
+      comparisons,
+      content: [
+        hasFixes
+          ? `Here is the remediated code for \`${filename}\` (click **Apply** below to update the editor):`
+          : `Here is the current code for \`${filename}\` (connect a live API key in **Extensions** for custom code generation):`,
+        `\`\`\`${language}\n${outputCode.trimEnd()}\n\`\`\``,
+      ].join("\n\n"),
+    };
+  }
 
   // Honest Pre-Synthesis RTL Review
   if (language === "rtl") {
@@ -189,9 +353,10 @@ function runBuiltInAnshaCopilot(
   // C -> Safe Rust migration
   if (
     language === "c" &&
-    (lower.includes("rust") ||
-      lower.includes("migrate") ||
+    (lower.includes("migrate") ||
+      lower.includes("convert") ||
       lower.includes("transpile") ||
+      lower.includes("translate") ||
       route.taskProfile === "c-to-rust")
   ) {
     const rustCode = transpileCToSafeRust(code, filename);

@@ -4,6 +4,7 @@ node_modules/
 # Build & test outputs
 dist/
 .tmp-test/
+.space-data/
 
 # Environment & local secrets
 .env

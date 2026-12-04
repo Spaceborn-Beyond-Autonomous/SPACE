@@ -4,6 +4,7 @@ import {
   isAuthorizedRequest,
   sendJson,
 } from "../../server/core.js";
+import { authenticateRequest } from "../../server/lib/security.js";
 
 export default async function handler(req, res) {
   if (req.method === "OPTIONS") {
@@ -14,6 +15,12 @@ export default async function handler(req, res) {
   }
   if (!isAuthorizedRequest(req)) {
     return sendJson(res, 401, { error: "Unauthorized" });
+  }
+  if (process.env.NODE_ENV === "production") {
+    const auth = await authenticateRequest(req);
+    if (!auth?.authenticated) {
+      return sendJson(res, 401, { error: auth?.error || "Unauthorized" });
+    }
   }
 
   try {

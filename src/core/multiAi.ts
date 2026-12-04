@@ -105,7 +105,7 @@ export function buildRoutingPreview(params: {
     },
     {
       aiName: "Gemini",
-      modelId: "google/gemini-2.5-pro",
+      modelId: "google/gemini-3.8-flash",
       status: "preview",
       verdict: track === "fullstack" ? "Recommended" : "Alternative",
       tokenEstimate: est,

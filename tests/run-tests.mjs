@@ -17,6 +17,9 @@ await build({
     path.join(rootDir, "src/core/tokenCompactor.ts"),
     path.join(rootDir, "src/core/multiAi.ts"),
     path.join(rootDir, "src/core/vibeBridge.ts"),
+    path.join(rootDir, "src/core/vcdParser.ts"),
+    path.join(rootDir, "src/core/kicadParser.ts"),
+    path.join(rootDir, "src/core/urdfParser.ts"),
   ],
   outdir: tmpDir,
   bundle: true,
@@ -27,7 +30,11 @@ await build({
 
 const result = spawnSync(
   process.execPath,
-  ["--test", path.join(rootDir, "tests/spaceborn.test.js")],
+  [
+    "--test",
+    path.join(rootDir, "tests/spaceborn.test.js"),
+    path.join(rootDir, "tests/fullstack.test.js"),
+  ],
   { stdio: "inherit" }
 );
 

@@ -1,0 +1,55 @@
+services:
+  - type: web
+    name: space-api
+    runtime: docker
+    dockerfilePath: ./docker/Dockerfile.backend
+    dockerContext: .
+    plan: starter
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "4310"
+      - key: NODE_ENV
+        value: production
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: SPACEBORN_ACCESS_TOKEN
+        generateValue: true
+      - key: WORKER_URL
+        value: http://space-worker:4320
+      - key: WORKER_SHARED_SECRET
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: DEEPSEEK_API_KEY
+        sync: false
+
+  - type: pserv
+    name: space-worker
+    runtime: docker
+    dockerfilePath: ./docker/Dockerfile.worker
+    dockerContext: .
+    plan: starter
+    envVars:
+      - key: WORKER_PORT
+        value: "4320"
+      - key: NODE_ENV
+        value: production
+      - key: WORKER_SHARED_SECRET
+        sync: false
+      - key: MAX_JOB_TIMEOUT_MS
+        value: "60000"
+      - key: MAX_MEMORY_MB
+        value: "512"

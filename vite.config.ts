@@ -10,6 +10,25 @@ export default defineConfig({
         target: "http://127.0.0.1:4310",
         changeOrigin: true,
       },
+      "/ws": {
+        target: "http://127.0.0.1:4310",
+        ws: true,
+        changeOrigin: true,
+      },
+    },
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/monaco-editor")) {
+            return "monaco-editor";
+          }
+          if (id.includes("node_modules/@supabase")) {
+            return "supabase";
+          }
+        },
+      },
     },
   },
 });

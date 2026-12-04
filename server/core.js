@@ -312,25 +312,55 @@ async function invokeSingleProvider({
   }
 
   if (provider === "gemini") {
-    const geminiModel = model || "gemini-2.5-pro";
-    const url = `${endpoint}/${encodeURIComponent(geminiModel)}:generateContent`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents: [{ role: "user", parts: [{ text: userPrompt }] }],
-        generationConfig: { temperature },
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data?.error?.message || JSON.stringify(data));
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-    const usageTokens = data?.usageMetadata?.totalTokenCount || undefined;
-    return { text, usageTokens, latencyMs: Date.now() - started };
+    const requestedModel = model || "gemini-3.8-flash";
+    const candidates =
+      requestedModel === "gemini-3.8-flash"
+        ? ["gemini-3.8-flash", "gemini-2.5-flash"]
+        : [requestedModel];
+
+    let lastErr = null;
+    for (const geminiModel of candidates) {
+      const url = `${endpoint}/${encodeURIComponent(geminiModel)}:generateContent`;
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
+          },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+            generationConfig: { temperature },
+          }),
+          signal: AbortSignal.timeout(geminiModel === "gemini-3.8-flash" ? 10000 : 20000),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          const msg = data?.error?.message || JSON.stringify(data);
+          lastErr = new Error(msg);
+          if (res.status === 503 || res.status === 429 || /high demand|unavailable|overloaded/i.test(msg)) {
+            continue;
+          }
+          throw lastErr;
+        }
+        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        const usageTokens = data?.usageMetadata?.totalTokenCount || undefined;
+        return { text, usageTokens, latencyMs: Date.now() - started };
+      } catch (err) {
+        lastErr = err instanceof Error ? err : new Error(String(err));
+        const msg = lastErr.message || "";
+        if (
+          candidates.length > 1 &&
+          geminiModel === "gemini-3.8-flash" &&
+          (lastErr.name === "TimeoutError" || /abort|timeout|high demand|503|429/i.test(msg))
+        ) {
+          continue;
+        }
+        throw lastErr;
+      }
+    }
+    throw lastErr || new Error("Gemini request failed.");
   }
 
   // OpenAI / DeepSeek / OpenAI-Compatible
@@ -409,7 +439,7 @@ export async function compareAcrossProviders({
   const candidates = [
     { id: "anthropic", aiName: "Claude", defaultModel: "claude-sonnet-4-5" },
     { id: "openai", aiName: "GPT", defaultModel: "gpt-4.1" },
-    { id: "gemini", aiName: "Gemini", defaultModel: "gemini-2.5-pro" },
+    { id: "gemini", aiName: "Gemini", defaultModel: "gemini-3.8-flash" },
     { id: "deepseek", aiName: "DeepSeek", defaultModel: "deepseek-chat" },
   ];
 
@@ -464,7 +494,9 @@ export async function compareAcrossProviders({
 }
 
 export function extractCodeProposal(text, defaultLang, filename) {
-  const match = text.match(/```(rust|rs|cpp|c\+\+|sv|verilog|ts|tsx|c)?\r?\n([\s\S]*?)```/i);
+  const match =
+    text.match(/```(rust|rs|cpp|c\+\+|sv|verilog|ts|tsx|c)?\r?\n([\s\S]*?)```/i) ||
+    text.match(/```(rust|rs|cpp|c\+\+|sv|verilog|ts|tsx|c)?\r?\n([\s\S]+)$/i);
   if (!match) {
     return { explanation: text };
   }

@@ -1,8 +1,83 @@
-import React, { useRef, useState } from "react";
-import { ArrowUp, Check, Mic, MicOff } from "lucide-react";
+import React, { useMemo, useRef, useState } from "react";
+import {
+  ArrowUp,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  History,
+  Mic,
+  MicOff,
+  Plus,
+  Search,
+  Trash2,
+} from "lucide-react";
+
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  const tokens = text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g);
+  return tokens.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={idx} style={{ color: "#ffffff", fontWeight: 600 }}>
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className="mono"
+          style={{
+            backgroundColor: "rgba(255, 255, 255, 0.08)",
+            border: "1px solid var(--border-hairline)",
+            borderRadius: "4px",
+            padding: "1px 5px",
+            fontSize: "0.9em",
+            color: "#e2e8f0",
+          }}
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+function renderFormattedMessage(content: string): React.ReactNode {
+  const blocks = content.split(/(```[\s\S]*?(?:```|$))/g);
+  return blocks.map((block, bIdx) => {
+    if (block.startsWith("```")) {
+      const stripped = block.endsWith("```") && block.length >= 6 ? block.slice(3, -3) : block.slice(3);
+      const inner = stripped.replace(/^[a-zA-Z0-9_+-]*\r?\n/, "");
+      return (
+        <pre
+          key={bIdx}
+          className="mono"
+          style={{
+            margin: "8px 0",
+            padding: "10px 12px",
+            borderRadius: "8px",
+            backgroundColor: "var(--bg-surface)",
+            border: "1px solid var(--border-hairline)",
+            fontSize: "12.5px",
+            lineHeight: 1.55,
+            overflowX: "auto",
+            color: "#e2e8f0",
+          }}
+        >
+          {inner.trimEnd()}
+        </pre>
+      );
+    }
+    return <React.Fragment key={bIdx}>{renderInlineMarkdown(block)}</React.Fragment>;
+  });
+}
 import { AnsaMascot, OrbitLogo, type AnsaExpression } from "./AnsaMascot";
 import type {
+  AgentTraceStep,
   ChatTurn,
+  ConversationRecord,
   ModelRouteSpec,
   SystemsLanguage,
   UserPersona,
@@ -16,8 +91,15 @@ interface CopilotPaneProps {
   route: ModelRouteSpec;
   turns: ChatTurn[];
   isRunning: boolean;
+  liveTraceSteps?: AgentTraceStep[];
+  width?: number;
   ansaExpression: AnsaExpression;
   compareMultiAi: boolean;
+  conversations?: ConversationRecord[];
+  activeConversationId?: string;
+  onNewConversation?: () => void;
+  onSelectConversation?: (conversationId: string) => void;
+  onDeleteConversation?: (conversationId: string) => void;
   onToggleCompare: () => void;
   onSendPrompt: (prompt: string) => void;
   onApplyPatch: (turn: ChatTurn) => void;
@@ -37,22 +119,45 @@ type SpeechRecognitionLike = {
 export const CopilotPane: React.FC<CopilotPaneProps> = ({
   language,
   filename,
-  persona,
-  route,
+  persona: _persona,
+  route: _route,
   turns,
   isRunning,
+  liveTraceSteps = [],
+  width = 430,
   ansaExpression,
   compareMultiAi,
+  conversations = [],
+  activeConversationId,
+  onNewConversation,
+  onSelectConversation,
+  onDeleteConversation,
   onToggleCompare,
   onSendPrompt,
   onApplyPatch,
 }) => {
   const [draft, setDraft] = useState("");
   const [appliedIds, setAppliedIds] = useState<Set<string>>(new Set());
+  const [expandedTraceIds, setExpandedTraceIds] = useState<Set<string>>(new Set());
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [listening, setListening] = useState(false);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const meta = LANGUAGE_META[language];
+
+  const filteredConversations = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return conversations;
+    return conversations.filter((conv) => {
+      if (conv.title.toLowerCase().includes(q)) return true;
+      if (conv.turns.some((t) => t.content.toLowerCase().includes(q))) return true;
+      if (conv.files.some((f) => f.path.toLowerCase().includes(q) || f.name.toLowerCase().includes(q))) {
+        return true;
+      }
+      return false;
+    });
+  }, [conversations, searchQuery]);
 
   const suggestions =
     language === "c"
@@ -132,9 +237,8 @@ export const CopilotPane: React.FC<CopilotPaneProps> = ({
   return (
     <aside
       style={{
-        width: "43%",
-        minWidth: "350px",
-        maxWidth: "560px",
+        width: `${width}px`,
+        minWidth: "280px",
         flexShrink: 0,
         display: "flex",
         flexDirection: "column",
@@ -143,48 +247,241 @@ export const CopilotPane: React.FC<CopilotPaneProps> = ({
         minHeight: 0,
       }}
     >
-      {/* Monochrome ANSA Header */}
+      {/* shadcn-inspired ANSA Header */}
       <div
         style={{
-          height: "46px",
-          padding: "0 18px",
+          height: "48px",
+          padding: "0 14px",
           borderBottom: "1px solid var(--border-hairline)",
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
-          fontSize: "12px",
+          gap: "8px",
+          fontSize: "12.5px",
+          flexShrink: 0,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "9px" }}>
-          <AnsaMascot size={26} expression={ansaExpression} listening={listening} />
-          <span style={{ color: "var(--text-primary)", fontWeight: 600, letterSpacing: "0.04em" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
+          <AnsaMascot size={24} expression={ansaExpression} listening={listening} />
+          <span style={{ color: "var(--text-primary)", fontWeight: 600, letterSpacing: "0.03em", whiteSpace: "nowrap" }}>
             ANSA
           </span>
-          <span style={{ color: "var(--text-muted)" }}>· {meta.name}</span>
+          <span
+            style={{
+              color: "var(--text-muted)",
+              fontSize: "12px",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
+            · {meta.name}
+          </span>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+          <button
+            type="button"
+            onClick={() => setHistoryOpen((v) => !v)}
+            title="View & search conversation history (opens each conversation's codebase)"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "5px",
+              padding: "5px 9px",
+              borderRadius: "7px",
+              fontSize: "12px",
+              fontWeight: 500,
+              whiteSpace: "nowrap",
+              cursor: "pointer",
+              backgroundColor: historyOpen ? "#f8fafc" : "var(--bg-elevated)",
+              color: historyOpen ? "#090a0f" : "var(--text-secondary)",
+              border: historyOpen
+                ? "1px solid #f8fafc"
+                : "1px solid var(--border-hairline)",
+            }}
+          >
+            <History size={13} />
+            <span>{conversations.length}</span>
+          </button>
+          {onNewConversation && (
+            <button
+              type="button"
+              onClick={() => {
+                onNewConversation();
+                setHistoryOpen(false);
+              }}
+              title="Start a new conversation & workspace"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "4px",
+                padding: "5px 9px",
+                borderRadius: "7px",
+                fontSize: "12px",
+                fontWeight: 500,
+                whiteSpace: "nowrap",
+                cursor: "pointer",
+                backgroundColor: "var(--bg-elevated)",
+                color: "var(--text-secondary)",
+                border: "1px solid var(--border-hairline)",
+              }}
+            >
+              <Plus size={13} />
+              <span>New</span>
+            </button>
+          )}
           <button
             onClick={onToggleCompare}
             title="Compare how Claude, GPT, Gemini & DeepSeek answer side-by-side"
             style={{
-              padding: "4px 10px",
-              borderRadius: "999px",
-              fontSize: "11px",
+              padding: "5px 9px",
+              borderRadius: "7px",
+              fontSize: "12px",
+              whiteSpace: "nowrap",
               cursor: "pointer",
-              backgroundColor: compareMultiAi ? "var(--bg-inverted)" : "transparent",
-              color: compareMultiAi ? "var(--ink-inverted)" : "var(--text-secondary)",
-              border: "1px solid var(--border-hairline)",
+              backgroundColor: compareMultiAi ? "#f8fafc" : "var(--bg-elevated)",
+              color: compareMultiAi ? "#090a0f" : "var(--text-secondary)",
+              border: compareMultiAi
+                ? "1px solid #f8fafc"
+                : "1px solid var(--border-hairline)",
               fontWeight: compareMultiAi ? 600 : 500,
             }}
           >
-            Compare AIs
+            Compare
           </button>
-          <span className="mono" style={{ fontSize: "10.5px", color: "var(--text-muted)" }}>
-            {persona === "student" ? "Student" : route.primaryModel.split(" (")[0]}
-          </span>
         </div>
       </div>
+
+      {/* Conversations, History & Search Drawer */}
+      {historyOpen && (
+        <div
+          style={{
+            borderBottom: "1px solid var(--border-hairline)",
+            backgroundColor: "var(--bg-canvas)",
+            padding: "12px 16px",
+            display: "flex",
+            flexDirection: "column",
+            gap: "10px",
+            maxHeight: "290px",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              padding: "6px 10px",
+              borderRadius: "8px",
+              backgroundColor: "var(--bg-surface)",
+              border: "1px solid var(--border-hairline)",
+            }}
+          >
+            <Search size={13} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search conversations, messages, or files..."
+              style={{
+                flex: 1,
+                border: "none",
+                background: "transparent",
+                outline: "none",
+                fontSize: "12.5px",
+                color: "var(--text-primary)",
+              }}
+            />
+          </div>
+
+          <div
+            style={{
+              overflowY: "auto",
+              display: "flex",
+              flexDirection: "column",
+              gap: "6px",
+            }}
+          >
+            {filteredConversations.length === 0 ? (
+              <div style={{ fontSize: "12px", color: "var(--text-muted)", padding: "6px 2px" }}>
+                No matching conversations found.
+              </div>
+            ) : (
+              filteredConversations.map((conv) => {
+                const isActive = conv.id === activeConversationId;
+                return (
+                  <div
+                    key={conv.id}
+                    onClick={() => {
+                      onSelectConversation?.(conv.id);
+                      setHistoryOpen(false);
+                    }}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: "10px",
+                      padding: "8px 10px",
+                      borderRadius: "8px",
+                      backgroundColor: isActive ? "var(--bg-elevated)" : "var(--bg-surface)",
+                      border: isActive
+                        ? "1px solid var(--border-active)"
+                        : "1px solid var(--border-hairline)",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div
+                        style={{
+                          fontSize: "13px",
+                          fontWeight: 600,
+                          color: "var(--text-primary)",
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {conv.title}
+                      </div>
+                      <div
+                        className="mono"
+                        style={{
+                          fontSize: "11px",
+                          color: "var(--text-muted)",
+                          marginTop: "2px",
+                        }}
+                      >
+                        {conv.language.toUpperCase()} · {conv.turns.length} msgs · {conv.files.length} files
+                      </div>
+                    </div>
+                    {onDeleteConversation && (
+                      <button
+                        type="button"
+                        title="Delete conversation"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteConversation(conv.id);
+                        }}
+                        style={{
+                          border: "none",
+                          background: "transparent",
+                          color: "var(--text-muted)",
+                          cursor: "pointer",
+                          padding: "4px",
+                          display: "flex",
+                          alignItems: "center",
+                        }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Conversation Stream */}
       <div
@@ -228,6 +525,7 @@ export const CopilotPane: React.FC<CopilotPaneProps> = ({
         {turns.map((turn) => {
           const isUser = turn.role === "user";
           const isApplied = appliedIds.has(turn.id);
+          const isTraceOpen = expandedTraceIds.has(turn.id);
 
           return (
             <div
@@ -239,20 +537,91 @@ export const CopilotPane: React.FC<CopilotPaneProps> = ({
                 gap: "8px",
               }}
             >
+              {!isUser && turn.traceSteps && turn.traceSteps.length > 0 && (
+                <div style={{ width: "100%" }}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedTraceIds((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(turn.id)) next.delete(turn.id);
+                        else next.add(turn.id);
+                        return next;
+                      })
+                    }
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "5px",
+                      padding: "2px 0",
+                      border: "none",
+                      background: "transparent",
+                      color: "var(--text-muted)",
+                      fontSize: "12px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <span>
+                      Worked for {((turn.durationMs ?? 0) / 1000).toFixed(1)}s
+                    </span>
+                    {isTraceOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                  </button>
+                  {isTraceOpen && (
+                    <div
+                      style={{
+                        marginTop: "6px",
+                        marginLeft: "4px",
+                        paddingLeft: "12px",
+                        borderLeft: "1px solid var(--border-hairline)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "6px",
+                      }}
+                    >
+                      {turn.traceSteps.map((step) => (
+                        <div
+                          key={step.id}
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: "2px",
+                            fontSize: "12px",
+                          }}
+                        >
+                          <div style={{ color: step.status === "warn" ? "#fbbf24" : "var(--text-secondary)", fontWeight: 500 }}>
+                            {step.status === "warn" ? "⚠ " : "✓ "}
+                            {step.label}
+                          </div>
+                          {step.detail && (
+                            <div className="mono" style={{ fontSize: "11px", color: "var(--text-muted)", paddingLeft: "14px" }}>
+                              {step.detail}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div
                 style={{
-                  maxWidth: isUser ? "86%" : "100%",
-                  padding: isUser ? "9px 14px" : "2px 0",
-                  borderRadius: isUser ? "12px" : "0",
-                  backgroundColor: isUser ? "var(--bg-inverted)" : "transparent",
-                  color: isUser ? "var(--ink-inverted)" : "var(--text-secondary)",
-                  fontSize: "13px",
-                  lineHeight: 1.6,
+                  width: isUser ? "auto" : "100%",
+                  maxWidth: isUser ? "88%" : "100%",
+                  padding: isUser ? "10px 14px" : "12px 14px",
+                  borderRadius: "12px",
+                  backgroundColor: isUser ? "var(--bg-elevated)" : "var(--bg-canvas)",
+                  color: "var(--text-primary)",
+                  border: isUser
+                    ? "1px solid var(--border-active)"
+                    : "1px solid var(--border-hairline)",
+                  fontSize: "14px",
+                  lineHeight: 1.65,
                   whiteSpace: "pre-wrap",
                   fontWeight: isUser ? 500 : 400,
                 }}
               >
-                {turn.content}
+                {isUser ? turn.content : renderFormattedMessage(turn.content)}
               </div>
 
               {/* Monochrome Token Compression Readout */}
@@ -399,6 +768,48 @@ export const CopilotPane: React.FC<CopilotPaneProps> = ({
             </div>
           );
         })}
+
+        {isRunning && (
+          <div
+            style={{
+              width: "100%",
+              padding: "10px 12px",
+              borderRadius: "10px",
+              backgroundColor: "var(--bg-canvas)",
+              border: "1px solid var(--border-hairline)",
+              display: "flex",
+              flexDirection: "column",
+              gap: "6px",
+            }}
+          >
+            <div style={{ fontSize: "12px", fontWeight: 600, color: "var(--text-primary)" }}>
+              ANSA is working…
+            </div>
+            {liveTraceSteps.map((step) => (
+              <div key={step.id} style={{ display: "flex", flexDirection: "column", gap: "2px", fontSize: "12px" }}>
+                <div
+                  style={{
+                    color:
+                      step.status === "running"
+                        ? "#ffffff"
+                        : step.status === "warn"
+                        ? "#fbbf24"
+                        : "var(--text-secondary)",
+                    fontWeight: 500,
+                  }}
+                >
+                  {step.status === "running" ? "◌ " : step.status === "warn" ? "⚠ " : "✓ "}
+                  {step.label}
+                </div>
+                {step.detail && (
+                  <div className="mono" style={{ fontSize: "11px", color: "var(--text-muted)", paddingLeft: "14px" }}>
+                    {step.detail}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Prompt + Voice Dock */}
@@ -418,12 +829,13 @@ export const CopilotPane: React.FC<CopilotPaneProps> = ({
               disabled={isRunning}
               onClick={() => onSendPrompt(s.prompt)}
               style={{
-                padding: "5px 11px",
+                padding: "6px 12px",
                 borderRadius: "999px",
                 border: "1px solid var(--border-hairline)",
                 backgroundColor: "transparent",
                 color: "var(--text-secondary)",
-                fontSize: "11.5px",
+                fontSize: "12.5px",
+                fontWeight: 600,
                 cursor: isRunning ? "not-allowed" : "pointer",
               }}
             >
@@ -483,7 +895,7 @@ export const CopilotPane: React.FC<CopilotPaneProps> = ({
               border: "none",
               background: "transparent",
               outline: "none",
-              fontSize: "13px",
+              fontSize: "14px",
               color: "var(--text-primary)",
             }}
           />
