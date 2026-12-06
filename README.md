@@ -530,7 +530,7 @@ Add the project's chosen `LICENSE` file before redistribution. Until a licence i
 
 *Built for engineers. Designed for exploration.*
 
-**Powered by ANSA.**
+**Powered by ANSA .**
 
 <sub><a href="#space">Back to top</a></sub>
 
